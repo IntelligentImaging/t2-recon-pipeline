@@ -123,6 +123,7 @@ fi
 
 
 output=${indir}/nesvor_${id}.nii.gz
+output_dil=${indir}/DILnesvor_${id}.nii.gz
 
 echo Reconstruction: $indir
 
@@ -132,19 +133,16 @@ if [[ -f $CMDSCRIPT ]] ; then
     exit
 fi
 
-
-cmd="nesvor reconstruct --output-volume ${output} --bias-field-correction --output-resolution ${RESO} --n-iter ${ITER}"
-
+cmd="nesvor reconstruct --output-volume ${output} --bias-field-correction --output-resolution ${RESO} --n-iter ${ITER} ${SMOOTH}"
 if [[ -n $DILATE ]] ; then
-    cmd="${cmd} ${DILATE} "
+    cmd_dil="nesvor reconstruct --output-volume ${output_dil} --bias-field-correction --output-resolution ${RESO} --n-iter ${ITER} ${SMOOTH} ${DILATE}"
 fi
 
-if [[ -n $SMOOTH ]] ; then cmd="${cmd} ${SMOOTH}" ; fi
 
-if [[ -f $output ]] ; then
-    echo $output already exists
+#if [[ -f $output ]] ; then
+#    echo $output already exists
 
-elif [[  $FETALBET = 1 || $USERMASK = 1 ]] ; then
+if [[  $FETALBET = 1 || $USERMASK = 1 ]] ; then
     if [[ $FETALBET = 1 && $DILATE = 1 ]] ; then # if dilation is set, we dilate the fetal-bet masks
         echo FETAL-BET mode
         echo Masking stacks
@@ -156,20 +154,38 @@ elif [[  $FETALBET = 1 || $USERMASK = 1 ]] ; then
     else
         echo Will try to use already-existing stack masks
     fi
+    
+    cmd="${cmd} --stack-masks ${indir}/mask_${PREF}*z"
+    cmd_dil="${cmd_dil} --stack-masks ${indir}/mask_${PREF}*z"
 
-    echo Running NeSVoR reconstruction
-    singularity exec --nv docker://junshenxu/nesvor ${cmd} --input-stacks ${indir}/${PREF}*z --stack-masks ${indir}/mask_${PREF}*z
-    echo recon done!
-
-else
-    echo Running NeSVoR segmentation and reconstruction
-    echo command is ${cmd} --input-stacks ${indir}/${PREF}*z --segmentation
-    echo "${cmd} --input-stacks ${indir}/${PREF}*z --segmentation" > ${indir}/cmd_nesvor.sh
-    singularity exec --nv docker://junshenxu/nesvor ${cmd} --input-stacks ${indir}/${PREF}*z --segmentation 
-    echo recon done!
 fi
 
-echo Bias correction
+if [[ -n $DILATE ]] ; then
+
+    echo Running NeSVoR reconstruction - dilated recon
+    echo "${cmd_dil} --input-stacks ${indir}/${PREF}*z" > ${indir}/cmd_dil_nesvor.sh
+    singularity exec --nv docker://junshenxu/nesvor ${cmd_dil} --input-stacks ${indir}/${PREF}*z
+    echo recon done!
+
+    echo Bias correction - dilated recon
+    if [[ -f $output_dil ]] ; then
+        echo "Additional n4 bias correction"
+        singularity exec --nv docker://junshenxu/nesvor python3 ${FETALSH}/n4biascorrect.py -i ${output_dil} -o ${indir}/bDILnesvor_${id}.nii.gz
+    else
+        echo "Output not found- not doing n4 bias correction"
+    fi
+
+else
+    echo "Dilation mode / FETAL-BET mode not used"
+fi
+
+echo "Running NeSVoR segmentation and reconstruction (not dilated)"
+#echo command is ${cmd} --input-stacks ${indir}/${PREF}*z --segmentation
+echo "${cmd} --input-stacks ${indir}/${PREF}*z --segmentation" > ${indir}/cmd_nesvor.sh
+singularity exec --nv docker://junshenxu/nesvor ${cmd} --input-stacks ${indir}/${PREF}*z --segmentation 
+echo recon done!
+
+echo "Bias correction (not dilated)"
 if [[ -f $output ]] ; then
     echo "Additional n4 bias correction"
     singularity exec --nv docker://junshenxu/nesvor python3 ${FETALSH}/n4biascorrect.py -i ${output} -o ${indir}/bnesvor_${id}.nii.gz

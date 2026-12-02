@@ -62,7 +62,6 @@ pt5name=`echo $base | sed -e 's,_t2w,_pt5_t2w,g'`
 outname=`echo $base | sed -e 's,rec-\(.*\)_,rec-\1_desc-bounti_,g' -e 's,_t2w.*,_t2w.nii.gz,g'`
 #maskname=`echo $base | sed -e 's,rec-\(.*\)_t2w,rec-\1_desc-mask_t2w,g'` # bids naming for mask
 
-
 if [[ $resam = 1 ]] ; then
     echo Resampling input image to 0.5 mm isotropic
     mrgrid $image regrid -voxel 0.5,0.5,0.5 ${anat}/${pt5name}
@@ -73,7 +72,10 @@ if [[ -n ${domask} ]] ; then
     echo "Brain extraction mode"
     echo Bounti
     apptainer exec --nv docker://fetalsvrtk/svrtk:perinatal_brain_mri_analysis_amd sh -c " bash /home/perinatal-brain-mri-analysis/scripts/run-multi-bounti-fetal-brain-segmentation-2026-general.sh 1 ${image} ${tmpdir} ${anat}/${outname}  ; "
-    cp ${tmpdir}/m-t2.nii.gz ${anat}/mask-for-bounti.nii.gz
+    # make binary mask
+    crlBinaryThreshold ${anat}/${outname} ${anat}/mask-for-bounti.nii.gz 1 2000 1 0
+    crlBinaryMorphology ${anat}/mask-for-bounti.nii.gz dilate 1 2 ${anat}/mask-for-bounti.nii.gz
+#    cp ${tmpdir}/m-t2.nii.gz ${anat}/mask-for-bounti.nii.gz
 
 else
     echo "You have already done brain masking"

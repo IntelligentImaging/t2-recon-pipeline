@@ -164,7 +164,7 @@ if [[ -n $DILATE ]] ; then
 
     echo Running NeSVoR reconstruction - dilated recon
     echo "${cmd_dil} --input-stacks ${indir}/${PREF}*z" > ${indir}/cmd_dil_nesvor.sh
-    singularity exec --nv docker://junshenxu/nesvor ${cmd_dil} --input-stacks ${indir}/${PREF}*z
+    singularity exec --nv docker://junshenxu/nesvor ${cmd_dil} --input-stacks ${indir}/${PREF}*z --segmentation
     echo recon done!
 
     echo Bias correction - dilated recon

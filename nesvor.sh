@@ -47,7 +47,12 @@ while :; do
             let USERMASK=1 # activate user mask mode
             ;;
         -d|--dilate)
-            DILATE="--dilation-radius-seg 5" # activate nesvor dilate mode
+            if [[ $2 -gt 0 ]] ; then
+                DFAC=$2
+                shift
+                DILATE="--dilation-radius-seg $DFAC" # activate nesvor dilate mode
+            else die 'error: specify dilation factor (15 seems to match SVRTK pipeline OK)'
+            fi
             ;;
         -c|--command)
             if [[ -f $2 ]] ; then
@@ -146,7 +151,7 @@ if [[  $FETALBET = 1 || $USERMASK = 1 ]] ; then
     if [[ $FETALBET = 1 && $DILATE = 1 ]] ; then # if dilation is set, we dilate the fetal-bet masks
         echo FETAL-BET mode
         echo Masking stacks
-        sh ${FETALSH}/fetal-bet.sh -d 5 -p ${PREF} ${indir}
+        sh ${FETALSH}/fetal-bet.sh -d 9 -p ${PREF} ${indir}
     elif [[ $FETALBET = 1 ]] ; then 
         echo FETAL-BET mode
         echo Masking stacks
@@ -167,16 +172,21 @@ if [[ -n $DILATE ]] ; then
     singularity exec --nv docker://junshenxu/nesvor ${cmd_dil} --input-stacks ${indir}/${PREF}*z --segmentation
     echo recon done!
 
-    echo Bias correction - dilated recon
-    if [[ -f $output_dil ]] ; then
-        echo "Additional n4 bias correction"
-        singularity exec --nv docker://junshenxu/nesvor python3 ${FETALSH}/n4biascorrect.py -i ${output_dil} -o ${indir}/bDILnesvor_${id}.nii.gz
-    else
-        echo "Output not found- not doing n4 bias correction"
-    fi
-
+elif [[ -n $FETALBET ]] ; then
+    echo Running NeSVoR reconstruction - dilated recon
+    echo "${cmd_dil} --input-stacks ${indir}/${PREF}*z" > ${indir}/cmd_dil_nesvor.sh
+    singularity exec --nv docker://junshenxu/nesvor ${cmd_dil} --input-stacks ${indir}/${PREF}*z 
+    echo recon done!
 else
     echo "Dilation mode / FETAL-BET mode not used"
+fi
+
+echo Bias correction - dilated recon
+if [[ -f $output_dil ]] ; then
+    echo "Additional n4 bias correction"
+    singularity exec --nv docker://junshenxu/nesvor python3 ${FETALSH}/n4biascorrect.py -i ${output_dil} -o ${indir}/bDILnesvor_${id}.nii.gz
+else
+    echo "Output not found- not doing n4 bias correction"
 fi
 
 echo "Running NeSVoR segmentation and reconstruction (not dilated)"

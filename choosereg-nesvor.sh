@@ -123,6 +123,8 @@ else
 fi
 
 BIDS="${dir}/bidsname"
+ONAME="${sub}_${ses}_rec-nesvor_t2w.nii.gz"
+if [[ ! $ONAME == "sub-"* ]] ; then ONAME="sub-${ONAME}" ; fi
 mkdir -pv ${BIDS}
-cp $best -v ${BIDS}/sub-${sub}_${ses}_rec-nesvor_t2w.nii.gz
+cp $best -v ${BIDS}/${ONAME}
 

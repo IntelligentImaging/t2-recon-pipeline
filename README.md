@@ -1,23 +1,39 @@
 # T2 Fetal Recon Pipeline
-The T2 recon pipeline is a set of instructions and scripts for going from raw T2 fetal data stacks to a super resolution 3D reconstruction (Gholipour et al. 2017). It's generally more efficient to run these steps for groups of images one section at a time. For example, first do Recon Setup for all scans, then run SVRTK for all scans, then do registration pre-processing for all scans, etc.
+The T2 recon pipeline is a set of instructions and scripts for going from raw T2 fetal data stacks to a super resolution 3D reconstruction. Over time this has gone from being focused on the 2017 CRL atlas pipeline (Gholipour et al. 2017) to including scripts for CRL and Rollins Lab projects using several different pipleine tools. Please contact clemente.velasco-annis@childrens.harvard.edu with questions.
+
+## Packages
+These scripts may make use of many packages, including: CRKIT, dcm2bids, MRTrix3, FSL, SVRTK, NeSVoR, BOUNTi, MecaDWI, DCMTK, and more.
+
 ## Prequisites
-Needed for some scripts:
-- Have the fetal processing pipeline directories set as environment variables:<br>
+Needed for CRL2017 pipeline scripts:
+- Have the fetal processing pipeline directories set as environment variables (examples shown below):<br>
 `export FETALSOFT=/lab-share/Rad-Gholipour-e2/Public/fetalmri/software`<br>
 `export FETALREF=/lab-share/Rad-Gholipour-e2/Public/fetalmri/templates`<br>
-`export FETALSH=/home/ch162835/t2-recon-pipeline`<br>
+`export FETALSH=/home/ch162835/t2-recon-pipeline`<br> 
+Needed for all pipelines:
 - Apptainer/Singularity https://apptainer.org/ or Docker: https://docs.docker.com/engine/install/
 
 Helpful tools:
 - ITK-SNAP (for viewing images and drawing/editing ROI's)
 - detox (convenient tool to fix directory names with special characters)
 
-## Data prep and setup
-1. Pull data to CRL server. Only applies to scans on BCH PACS.
- 
+## 2026 Pipeline Instructions
+1. Pull data to RC-FS server. Only applies to scans on BCH PACS.
     `sh retrieve-par.sh -a -n [MRN] [DOS] [OUTPUT DIRECTORY]`
   > `-a` Tells the script to not use patient MRN/exam accession in the folder names
   > <br> `-n` Puts the output files directory in OUTPUT DIRECTORY, instead of sorting by exam (obviously, don't do this if you do want the script to sort by visit ID)
+2. `run_dcm2bids.sh`
+3. Copy wanted T2 stacks to recon folder; folder structure: `studyfolder/sub-subjID/ses-visitID/nesvor/`
+4. Run nesvor: `bash ~/t2-recon-pipeline/nesvor.sh -d 15 -s -i 8000 -b -p sub $1` 
+5. Check recon, copy to `studyfolder/sub-subjID/ses-visitID/nesvor/bidsname/sub-subjID_ses-visitID_rec-nesvor_t2w.nii.gz`
+6. Multi-BOUNTI segmentation: `bash ~/t2-recon-pipeline/bounti.sh [final image]` (add `-m` argument to also perform brain masking during segmentation)
+7. Get volumes from Multi-BOUNTI segmentation: COMING SOON, something like `bash scripts/compcsv_bountiTR.sh [input seg] [output.csv]`
+7. BOUNTI-TR segmentation: Clemente has been running this with python scripts: https://github.com/IntelligentImaging/bounti-tr
+
+## ARCHIVED
+
+## CRL2017 data prep and setup
+1. Pull data to workspace server.
 2. Convert data from DICOM to NIFTI and set up recon directory:
 
     `sh prep-fetal.sh [RAW CASE DIR] [STUDY RECON DIR]`<br>
@@ -28,7 +44,7 @@ Helpful tools:
     - Oblique stacks should be archived if there are better stacks
     - Only ~4-9 stacks are needed; if there are more they can be removed/ignored.
 1. Process reconstruction with either SVRTK or Niftymic  
-## Reconstruction with SVRTK
+## Reconstruction with stand-alone SVRTK (note that auto proc SVRTK pipeline now exists, and should be tested)
 1. Create a rough ROI for reconstruction, named *mask_x.nii.gz*, where "x" is the corresponding stack number. I do this in ITK-SNAP.<br>
 ![Example of the recon ROI. It doesn't need to be exact.](images/example_mask.png)
 1. Generate SVRTK docker run script: `sh svrtk-gen.sh [recon directory]`
@@ -48,7 +64,7 @@ This script writes the SVRTK container command (*run-svrtk.sh*) to run the recon
   - - When on the RC cluster, use `-s` instead of `-m` (uses Apptainer instead of Docker)
   - Validate and correct *mask.nii.gz* by overlaying on *nxb\*.nii.gz* with ITK-SNAP
 ## Registration to atlas-space
-1. Run the register script: `sh reg-fetal-recon.sh -m mask.nii.gz -n 2 -w [input]`
+1. Run the register script: `sh reg-fetal-recon_pt8.sh -m mask.nii.gz -n 2 -w [input]`
 
     This script registers the input image to atlas images of similar gestational age. It estimates gestational age by measuring the total  volume of the brain.
   > -m mask.nii.gz tells the script to crop the input using mask.nii.gz. If you already have a masked image you can omit this argument
@@ -79,7 +95,7 @@ NeSVoR performs GPU accelerated SVR. By default the resulting reconstruction is 
 1. Put the T2 stacks for reconstruction in a directory `mkdir -pv STUDY/CASEID/nesvor`
 1. Run the container `sh nesvor.sh -s STUDY/CASEID/nesvor`
 1. Refine registration `sh reg-fetal-recon.sh -w STUDY/CASEID/nesvor/nesvor.nii.gz`
-1. Choose best alignment `sh choosereg.sh [best reg].nii.gz`
+1. Choose best alignment `sh choosereg-nesvor.sh [best reg].nii.gz`
 
 # Pipeline automation scripts
 Rather than run each pipeline step individually, you can run a single controller script which will run through all steps with default settings.
